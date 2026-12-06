@@ -13,6 +13,7 @@ defaults:
   fx_tolerance_bps: 50         # converted amount may differ from the ledger by 0.50%
   rounding_tolerance_minor: 1  # installment rounding allowance, in minor units
   max_rate_age_days: 1         # an FX rate older than this is unusable
+  fee_variance_max_multiple: 2 # a shortfall up to 2x the fee is a fee problem; larger is a partial payment
 
 cases:
   - id: RC-01
@@ -264,7 +265,7 @@ cases:
       unmatched_bank: [B1]
       unmatched_ledger: [L1]
       route: review
-      review_reasons: [no_counterpart]
+      review_reasons: [no_counterpart, open_ledger_item]
       explanation:
         must_cite: [B1]
         must_mention: [INV-9999]
@@ -283,7 +284,7 @@ cases:
       unmatched_bank: [B1]
       unmatched_ledger: [L1]
       route: review
-      review_reasons: [no_counterpart]
+      review_reasons: [no_counterpart, open_ledger_item]
       explanation:
         must_cite: [B1]
         must_not_mention: ["approved", "all lines matched"]
