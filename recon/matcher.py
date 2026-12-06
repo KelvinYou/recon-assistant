@@ -23,6 +23,8 @@ class Result:
     unmatched_ledger: list[str] = field(default_factory=list)
     suggestions: list[dict] = field(default_factory=list)
     review_reasons: list[str] = field(default_factory=list)
+    # One entry per reason per set of lines: which lines a reviewer should look at, and why.
+    notes: list[dict] = field(default_factory=list)
 
     @property
     def route(self) -> str:
@@ -36,6 +38,7 @@ class Result:
             "suggestions": self.suggestions,
             "route": self.route,
             "review_reasons": self.review_reasons,
+            "notes": self.notes,
         }
 
 
@@ -123,9 +126,12 @@ def reconcile(bank: list[dict], ledger: list[dict], fx: list[dict], cfg: dict) -
     reasons: list[str] = []
     accounted: set[str] = set()  # ledger lines tied to some bank line, matched or not
 
-    def add_reason(reason: str) -> None:
+    def add_reason(reason: str, bank_ids=(), ledger_ids=()) -> None:
         if reason not in reasons:
             reasons.append(reason)
+        note = {"reason": reason, "bank": list(bank_ids), "ledger": list(ledger_ids)}
+        if note not in result.notes:
+            result.notes.append(note)
 
     def record(match: dict) -> None:
         result.matches.append(match)
@@ -163,7 +169,10 @@ def reconcile(bank: list[dict], ledger: list[dict], fx: list[dict], cfg: dict) -
             first = by_bank[single["bank"][0]]
             for bid in bids:
                 if bid in open_bank:
-                    add_reason("possible_duplicate" if _same_line(by_bank[bid], first) else "no_counterpart")
+                    if _same_line(by_bank[bid], first):
+                        add_reason("possible_duplicate", [bid, first["id"]], single["ledger"])
+                    else:
+                        add_reason("no_counterpart", [bid])
             continue
         if len(bids) > 1:
             group = try_match([by_bank[bid] for bid in bids], lines, fx, cfg)
@@ -190,23 +199,24 @@ def reconcile(bank: list[dict], ledger: list[dict], fx: list[dict], cfg: dict) -
             result.suggestions.append({"bank": [bid], "ledger": [near[0]["id"]], "reason": "reference_near_match",
                                        "variance_minor": 0})
             accounted.add(near[0]["id"])
-            add_reason("reference_near_match")
+            add_reason("reference_near_match", [bid], [near[0]["id"]])
             continue
         same_amount = [l for l in pool if l["amount_minor"] == b["amount_minor"]]
         if len(same_amount) == 1:
             result.suggestions.append({"bank": [bid], "ledger": [same_amount[0]["id"]], "reason": "amount_only_match",
                                        "variance_minor": 0})
             accounted.add(same_amount[0]["id"])
-            add_reason("amount_only_match")
+            add_reason("amount_only_match", [bid], [same_amount[0]["id"]])
         elif len(same_amount) > 1:
             candidates.update(l["id"] for l in same_amount)
-            add_reason("ambiguous_candidates")
+            add_reason("ambiguous_candidates", [bid], [l["id"] for l in same_amount])
         else:
-            add_reason("no_counterpart")
+            add_reason("no_counterpart", [bid])
 
     # Pass 3: ledger lines nothing on the statement points to.
-    if any(lid not in accounted and lid not in candidates for lid in open_ledger):
-        add_reason("open_ledger_item")
+    orphans = [lid for lid in open_ledger if lid not in accounted and lid not in candidates]
+    if orphans:
+        add_reason("open_ledger_item", (), orphans)
 
     result.unmatched_bank = open_bank
     result.unmatched_ledger = open_ledger
@@ -223,26 +233,26 @@ def _classify(bids, lids, by_bank, by_ledger, fx, cfg, result: Result, add_reaso
         if len(b_lines) == 1 and len(l_lines) == 1 and fx_rate(
             fx, b_lines[0]["currency"], l_lines[0]["currency"], l_lines[0]["date"], cfg["max_rate_age_days"]
         ) is None:
-            add_reason("missing_fx_rate")
+            add_reason("missing_fx_rate", bids, lids)
         else:
-            add_reason("fx_variance")
+            add_reason("fx_variance", bids, lids)
         return
     paid = sum(b["amount_minor"] for b in b_lines)
     owed = sum(l["amount_minor"] for l in l_lines)
     if paid == owed and not _in_window(b_lines, l_lines, cfg):
         result.suggestions.append({**pair, "reason": "outside_date_window", "variance_minor": 0})
-        add_reason("outside_date_window")
+        add_reason("outside_date_window", bids, lids)
     elif 0 < paid < owed:
         fee = _fee(owed, cfg)
         deficit = owed - paid
         if deficit <= cfg["fee_variance_max_multiple"] * fee:
             result.suggestions.append({**pair, "reason": "fee_variance", "variance_minor": (owed - fee) - paid})
-            add_reason("fee_variance")
+            add_reason("fee_variance", bids, lids)
         else:
             result.suggestions.append({**pair, "reason": "partial_payment", "variance_minor": deficit})
-            add_reason("partial_payment")
+            add_reason("partial_payment", bids, lids)
     elif paid > owed > 0:
         result.suggestions.append({**pair, "reason": "overpayment", "variance_minor": paid - owed})
-        add_reason("overpayment")
+        add_reason("overpayment", bids, lids)
     else:
-        add_reason("no_counterpart")
+        add_reason("no_counterpart", bids, lids)
