@@ -1,5 +1,7 @@
 # recon-assistant
 
+[![eval](https://github.com/KelvinYou/recon-assistant/actions/workflows/eval.yml/badge.svg)](https://github.com/KelvinYou/recon-assistant/actions/workflows/eval.yml)
+
 **TL;DR**
 
 - A processor settles RM97.80 against a RM100.00 invoice, and a naive matcher leaves both open — or worse, an LLM "explains" a match on a rate it made up.
@@ -100,6 +102,8 @@ python3 scripts/run_eval.py --explainer claude
 ```
 
 `run_eval.py` exits 1 if any case fails on its decision or its explanation.
+CI runs the validator, the tests and the template eval on every push, and
+posts the report to the job summary.
 
 ## Why validate the golden set at all
 
