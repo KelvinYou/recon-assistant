@@ -21,8 +21,12 @@ ROUTES = {"auto", "review"}
 REVIEW_REASONS = {
     "fee_variance", "partial_payment", "possible_duplicate", "ambiguous_candidates",
     "reference_near_match", "missing_fx_rate", "open_ledger_item", "no_counterpart",
+    "amount_only_match", "fx_variance", "overpayment", "outside_date_window",
 }
-CONFIG_KEYS = {"date_window_days", "fee_bps", "fx_tolerance_bps", "rounding_tolerance_minor", "max_rate_age_days"}
+CONFIG_KEYS = {
+    "date_window_days", "fee_bps", "fx_tolerance_bps", "rounding_tolerance_minor", "max_rate_age_days",
+    "fee_variance_max_multiple",
+}
 
 
 def _sum(lines: list[dict]) -> int:
